@@ -1,5 +1,7 @@
 # Pinky
 
+> **Personal branch.** This checkout carries personal features on the `personal` branch, rebased onto upstream `main`. Read [PERSONAL.md](PERSONAL.md) first: it overrides the release, changelog and push rules below. Never release, never edit the changelogs, and never push to upstream.
+
 Pinky lets AI agents operate a person's real iPhone or Android phone over MCP, with the person watching, approving and taking over. It is a Go desktop app (MyGo native UI) with an Android companion app; see [README.md](README.md).
 
 Read [docs/WORKING.md](docs/WORKING.md) before you change anything: who owns which part of the code, how to use the real phones safely, and the rules for code and commits. Build and test with `make check` (build, vet, test); [README.md](README.md) has the rest.
