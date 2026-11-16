@@ -209,8 +209,13 @@ func (a *app) handoffControls(c *mg.Context, n gateway.NeedView) {
 		mg.Text(c, locales.NeedsHandoffSetup(agent)).FontSize(fsSmall).TextColor(p.ink2).Margin(8, 0, 0, 0)
 	case holding && !locked:
 		mg.Text(c, locales.NeedsHandoffInControl(agent)).FontSize(fsSmall).TextColor(p.ink2).Margin(8, 0, 0, 0)
-	case locked && a.canUnlockHere(n.DeviceID):
-		a.unlockButton(c, n.DeviceID).Margin(12, 0, 0, 0).FillWidth()
+	case locked && (a.canUnlockHere(n.DeviceID) || a.canUnlockDirectly(n.DeviceID)):
+		if a.canUnlockHere(n.DeviceID) {
+			a.unlockButton(c, n.DeviceID).Margin(12, 0, 0, 0).FillWidth()
+		} else if a.canRetryUnlock(n.DeviceID) {
+			a.retryButton(c, n.DeviceID).Margin(8, 0, 0, 0).FillWidth()
+		}
+		a.directUnlockButton(c, n.DeviceID)
 		// Unlocking hands the phone back only when unlocking is all the
 		// agent asked for.
 		how := locales.NeedsHandoffLockedHereThenDone(agent)

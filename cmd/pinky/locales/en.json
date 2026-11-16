@@ -1,5 +1,57 @@
 {
   "@@locale": "en",
+  "personalDirectUnlockFailed": "The plaintext passcode was rejected. Check it in Settings › Phones and unlock the iPhone on the phone before trying again.",
+  "@personalDirectUnlockFailed": {
+    "description": "Shown after an iPhone refuses the passcode used for direct unlock."
+  },
+  "personalLockPhone": "Lock phone",
+  "@personalLockPhone": {
+    "description": "Menu item that locks the connected iPhone's screen."
+  },
+  "personalUnlockDirect": "Unlock directly",
+  "@personalUnlockDirect": {
+    "description": "Button to unlock the iPhone using its plaintext passcode without Touch ID."
+  },
+  "personalSaveKeychain": "Save to Keychain",
+  "@personalSaveKeychain": {
+    "description": "Button to save the iPhone passcode to the macOS Keychain."
+  },
+  "personalSavePlaintext": "Save as plaintext",
+  "@personalSavePlaintext": {
+    "description": "Button to save the iPhone passcode to the local plaintext file."
+  },
+  "personalKeychainSaved": "Saved in Keychain",
+  "@personalKeychainSaved": {
+    "description": "Status for an iPhone passcode in the macOS Keychain."
+  },
+  "personalPlaintextSaved": "Saved as plaintext",
+  "@personalPlaintextSaved": {
+    "description": "Status for an iPhone passcode in the local plaintext file."
+  },
+  "personalRemovePlaintext": "Remove plaintext passcode",
+  "@personalRemovePlaintext": {
+    "description": "Accessibility label for removing the local plaintext iPhone passcode."
+  },
+  "personalPlaintextDescription": "Plaintext enables direct unlock and automatic unlock for local agents on this iPhone.",
+  "@personalPlaintextDescription": {
+    "description": "Explains what saving a plaintext passcode enables for this iPhone."
+  },
+  "personalLockShortcut": "Lock Screen shortcut",
+  "@personalLockShortcut": {
+    "description": "Label of the per-iPhone shortcut setting."
+  },
+  "personalLockShortcutDescription": "Enter the exact name of a shortcut on this iPhone that only locks the screen. Lock phone appears under the mirror once it is saved.",
+  "@personalLockShortcutDescription": {
+    "description": "Explains the lock shortcut setting: Pinky locks the iPhone only by running this shortcut, and offers the Lock phone menu item only when one is saved."
+  },
+  "personalLockShortcutPlaceholder": "Shortcut name",
+  "@personalLockShortcutPlaceholder": {
+    "description": "Placeholder for the exact shortcut name."
+  },
+  "personalLockShortcutSave": "Save shortcut",
+  "@personalLockShortcutSave": {
+    "description": "Button to save the lock shortcut name in Pinky."
+  },
   "schedButton": "Schedule…",
   "@schedButton": {
     "description": "Ask Pinky: the button beside Start that opens the dialog to run the typed task at set times instead of now."

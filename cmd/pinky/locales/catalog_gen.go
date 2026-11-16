@@ -37,6 +37,198 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// PersonalDirectUnlockFailed says "The plaintext passcode was rejected. Check it in Settings › Phones and unlock the iPhone on the phone before trying…"
+// in the language the app shows.
+//
+// Shown after an iPhone refuses the passcode used for direct unlock.
+func PersonalDirectUnlockFailed() string { return In(i18n.Locale()).PersonalDirectUnlockFailed() }
+
+// PersonalDirectUnlockFailed says "The plaintext passcode was rejected. Check it in Settings › Phones and unlock the iPhone on the phone before trying…"
+// in the language of msgs.
+//
+// Shown after an iPhone refuses the passcode used for direct unlock.
+func (msgs Messages) PersonalDirectUnlockFailed() string {
+	return Catalog.Format(msgs.locale, "personalDirectUnlockFailed", nil)
+}
+
+// PersonalLockPhone says "Lock phone"
+// in the language the app shows.
+//
+// Menu item that locks the connected iPhone's screen.
+func PersonalLockPhone() string { return In(i18n.Locale()).PersonalLockPhone() }
+
+// PersonalLockPhone says "Lock phone"
+// in the language of msgs.
+//
+// Menu item that locks the connected iPhone's screen.
+func (msgs Messages) PersonalLockPhone() string {
+	return Catalog.Format(msgs.locale, "personalLockPhone", nil)
+}
+
+// PersonalUnlockDirect says "Unlock directly"
+// in the language the app shows.
+//
+// Button to unlock the iPhone using its plaintext passcode without Touch
+// ID.
+func PersonalUnlockDirect() string { return In(i18n.Locale()).PersonalUnlockDirect() }
+
+// PersonalUnlockDirect says "Unlock directly"
+// in the language of msgs.
+//
+// Button to unlock the iPhone using its plaintext passcode without Touch
+// ID.
+func (msgs Messages) PersonalUnlockDirect() string {
+	return Catalog.Format(msgs.locale, "personalUnlockDirect", nil)
+}
+
+// PersonalSaveKeychain says "Save to Keychain"
+// in the language the app shows.
+//
+// Button to save the iPhone passcode to the macOS Keychain.
+func PersonalSaveKeychain() string { return In(i18n.Locale()).PersonalSaveKeychain() }
+
+// PersonalSaveKeychain says "Save to Keychain"
+// in the language of msgs.
+//
+// Button to save the iPhone passcode to the macOS Keychain.
+func (msgs Messages) PersonalSaveKeychain() string {
+	return Catalog.Format(msgs.locale, "personalSaveKeychain", nil)
+}
+
+// PersonalSavePlaintext says "Save as plaintext"
+// in the language the app shows.
+//
+// Button to save the iPhone passcode to the local plaintext file.
+func PersonalSavePlaintext() string { return In(i18n.Locale()).PersonalSavePlaintext() }
+
+// PersonalSavePlaintext says "Save as plaintext"
+// in the language of msgs.
+//
+// Button to save the iPhone passcode to the local plaintext file.
+func (msgs Messages) PersonalSavePlaintext() string {
+	return Catalog.Format(msgs.locale, "personalSavePlaintext", nil)
+}
+
+// PersonalKeychainSaved says "Saved in Keychain"
+// in the language the app shows.
+//
+// Status for an iPhone passcode in the macOS Keychain.
+func PersonalKeychainSaved() string { return In(i18n.Locale()).PersonalKeychainSaved() }
+
+// PersonalKeychainSaved says "Saved in Keychain"
+// in the language of msgs.
+//
+// Status for an iPhone passcode in the macOS Keychain.
+func (msgs Messages) PersonalKeychainSaved() string {
+	return Catalog.Format(msgs.locale, "personalKeychainSaved", nil)
+}
+
+// PersonalPlaintextSaved says "Saved as plaintext"
+// in the language the app shows.
+//
+// Status for an iPhone passcode in the local plaintext file.
+func PersonalPlaintextSaved() string { return In(i18n.Locale()).PersonalPlaintextSaved() }
+
+// PersonalPlaintextSaved says "Saved as plaintext"
+// in the language of msgs.
+//
+// Status for an iPhone passcode in the local plaintext file.
+func (msgs Messages) PersonalPlaintextSaved() string {
+	return Catalog.Format(msgs.locale, "personalPlaintextSaved", nil)
+}
+
+// PersonalRemovePlaintext says "Remove plaintext passcode"
+// in the language the app shows.
+//
+// Accessibility label for removing the local plaintext iPhone passcode.
+func PersonalRemovePlaintext() string { return In(i18n.Locale()).PersonalRemovePlaintext() }
+
+// PersonalRemovePlaintext says "Remove plaintext passcode"
+// in the language of msgs.
+//
+// Accessibility label for removing the local plaintext iPhone passcode.
+func (msgs Messages) PersonalRemovePlaintext() string {
+	return Catalog.Format(msgs.locale, "personalRemovePlaintext", nil)
+}
+
+// PersonalPlaintextDescription says "Plaintext enables direct unlock and automatic unlock for local agents on this iPhone."
+// in the language the app shows.
+//
+// Explains what saving a plaintext passcode enables for this iPhone.
+func PersonalPlaintextDescription() string { return In(i18n.Locale()).PersonalPlaintextDescription() }
+
+// PersonalPlaintextDescription says "Plaintext enables direct unlock and automatic unlock for local agents on this iPhone."
+// in the language of msgs.
+//
+// Explains what saving a plaintext passcode enables for this iPhone.
+func (msgs Messages) PersonalPlaintextDescription() string {
+	return Catalog.Format(msgs.locale, "personalPlaintextDescription", nil)
+}
+
+// PersonalLockShortcut says "Lock Screen shortcut"
+// in the language the app shows.
+//
+// Label of the per-iPhone shortcut setting.
+func PersonalLockShortcut() string { return In(i18n.Locale()).PersonalLockShortcut() }
+
+// PersonalLockShortcut says "Lock Screen shortcut"
+// in the language of msgs.
+//
+// Label of the per-iPhone shortcut setting.
+func (msgs Messages) PersonalLockShortcut() string {
+	return Catalog.Format(msgs.locale, "personalLockShortcut", nil)
+}
+
+// PersonalLockShortcutDescription says "Enter the exact name of a shortcut on this iPhone that only locks the screen. Lock phone appears under the mirror onc…"
+// in the language the app shows.
+//
+// Explains the lock shortcut setting: Pinky locks the iPhone only by
+// running this shortcut, and offers the Lock phone menu item only when one
+// is saved.
+func PersonalLockShortcutDescription() string {
+	return In(i18n.Locale()).PersonalLockShortcutDescription()
+}
+
+// PersonalLockShortcutDescription says "Enter the exact name of a shortcut on this iPhone that only locks the screen. Lock phone appears under the mirror onc…"
+// in the language of msgs.
+//
+// Explains the lock shortcut setting: Pinky locks the iPhone only by
+// running this shortcut, and offers the Lock phone menu item only when one
+// is saved.
+func (msgs Messages) PersonalLockShortcutDescription() string {
+	return Catalog.Format(msgs.locale, "personalLockShortcutDescription", nil)
+}
+
+// PersonalLockShortcutPlaceholder says "Shortcut name"
+// in the language the app shows.
+//
+// Placeholder for the exact shortcut name.
+func PersonalLockShortcutPlaceholder() string {
+	return In(i18n.Locale()).PersonalLockShortcutPlaceholder()
+}
+
+// PersonalLockShortcutPlaceholder says "Shortcut name"
+// in the language of msgs.
+//
+// Placeholder for the exact shortcut name.
+func (msgs Messages) PersonalLockShortcutPlaceholder() string {
+	return Catalog.Format(msgs.locale, "personalLockShortcutPlaceholder", nil)
+}
+
+// PersonalLockShortcutSave says "Save shortcut"
+// in the language the app shows.
+//
+// Button to save the lock shortcut name in Pinky.
+func PersonalLockShortcutSave() string { return In(i18n.Locale()).PersonalLockShortcutSave() }
+
+// PersonalLockShortcutSave says "Save shortcut"
+// in the language of msgs.
+//
+// Button to save the lock shortcut name in Pinky.
+func (msgs Messages) PersonalLockShortcutSave() string {
+	return Catalog.Format(msgs.locale, "personalLockShortcutSave", nil)
+}
+
 // SchedButton says "Schedule…"
 // in the language the app shows.
 //

@@ -80,6 +80,11 @@ type Options struct {
 	// is the system keychain (secret.System). The client only saves and
 	// removes them: the gateway reads one, after Touch ID, to unlock.
 	Secrets secret.Store
+	// PlaintextPIN is the optional personal macOS unlock configuration.
+	PlaintextPIN *PlaintextPINOptions
+	// LockPhone locks a supported phone from the desktop's controls.
+	LockPhone            func(id string) error
+	LockShortcutSettings bool
 	// AgentToken is the token agents present, which Settings › Agents shows
 	// for remote agents as their bearer token; empty leaves it out.
 	AgentToken string
@@ -187,7 +192,8 @@ var _ PilotQuoting = (*pilot.Runner)(nil)
 
 // Settings are what the Settings screen changes.
 type Settings struct {
-	Preset             int // 1: payments, messages and deletions; 2: payments only (the default, recommended); 3: every action
+	LockShortcuts      map[string]string `json:",omitempty"` // per iPhone, by device ID
+	Preset             int               // 1: payments, messages and deletions; 2: payments only (the default, recommended); 3: every action
 	BlockedApps        []BlockedApp
 	ReadOnly           bool
 	UnlockFromComputer bool
@@ -584,7 +590,7 @@ func newApp(api gateway.API, opt Options) *app {
 		mediaCache: map[string]*mediaEntry{}, previews: map[string]bool{},
 		awake: keepAwake, awayAwake: keepAwakeAway, exportTo: exportFolder, reveal: revealFile,
 	}
-	a.pin = pinState{saved: map[string]bool{}, asked: map[string]bool{}, unlocking: map[string]bool{}, later: map[string]bool{},
+	a.pin = pinState{plaintext: map[string]bool{}, saved: map[string]bool{}, asked: map[string]bool{}, unlocking: map[string]bool{}, later: map[string]bool{},
 		wrong: map[string]bool{}}
 	a.uw = uwState{busy: map[string]bool{}, want: map[string]bool{}, refused: map[string]bool{}}
 	a.comp = companionState{state: map[string]driver.CompanionState{}, checked: map[string]time.Time{},

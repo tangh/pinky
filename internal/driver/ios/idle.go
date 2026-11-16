@@ -28,6 +28,26 @@ const streamIdle = 30 * time.Second
 // idleCheck is how often the idle stream is looked for.
 const idleCheck = 5 * time.Second
 
+// StopDisplayStream ends capture and releases its HID session. The next
+// input can reopen them through live.
+func (d *Device) StopDisplayStream(ctx context.Context) error {
+	d.inputMu.Lock()
+	defer d.inputMu.Unlock()
+	d.restartMu.Lock()
+	defer d.restartMu.Unlock()
+	d.mu.Lock()
+	m, h := d.m, d.hid
+	d.m, d.hid = nil, nil
+	d.mu.Unlock()
+	if h != nil {
+		h.Close()
+	}
+	if m != nil {
+		return m.stop(ctx)
+	}
+	return nil
+}
+
 // watchedStream is a view of the stream that the device counts while it
 // is open.
 type watchedStream struct {

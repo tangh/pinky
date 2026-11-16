@@ -80,6 +80,7 @@ type connectIn struct {
 }
 
 type releaseIn struct {
+	LockScreen bool   `json:"lock_screen,omitempty" jsonschema:"For a local agent releasing a single iPhone: request screen lock just before ending the task. The result reports whether it locked."`
 	Device     string `json:"device,omitempty" jsonschema:"The phone to release; default every phone this session holds."`
 	Outcome    string `json:"outcome,omitempty" jsonschema:"How the task ended: done, failed, partial or cancelled. Default done."`
 	Summary    string `json:"summary,omitempty" jsonschema:"One or two sentences on what happened, for the person's history."`
@@ -435,6 +436,7 @@ func (s *Server) addTools(srv *sdk.Server, remote bool) {
 		Description: "Start a task on a phone: leases the phone to this session and returns its first screen. " +
 			"When another of your tools does a step directly (the app's own MCP server, an API, a command line tool), use it instead of the phone, unless the person asked for that step on the phone. " +
 			"The task name shows in Pinky, so the person knows what you are doing. The first connection of a new agent waits for the person to allow it (approval_pending; repeat with approval_id); once allowed, any later phone_connect connects without asking. " +
+			"For an authorized local agent, Pinky automatically unlocks an iPhone with a configured plaintext passcode when permitted, including for read_only tasks. Read-only rules still apply after unlock. If a later tool returns device_locked, follow its recovery message; when it offers automatic unlock, repeat phone_connect with the same device, task and options. " +
 			"Another session's phone returns lease_held, and so does a phone that runs another task of yours: end that task with phone_release first. A phone that waits for the person to do a step before Pinky can use it (trust this computer, allow USB debugging, Developer Mode) " +
 			"returns device_needs_setup with the step: ask the person with phone_handoff. A phone the person paused in Pinky returns device_paused: " +
 			"ask them to resume it, or use another phone. Call phone_release when done.",
@@ -448,13 +450,14 @@ func (s *Server) addTools(srv *sdk.Server, remote bool) {
 
 	sdk.AddTool(srv, &sdk.Tool{Name: "phone_release", Title: "Release the phone",
 		Description: "End the task and free the phone, with how it went. Without device, releases every phone this session holds. " +
-			"With export, when the task was recorded, it first asks the person about the recording: up to 45 s, then approval_pending with an approval_id to repeat the call with.",
+			"With export, when the task was recorded, it first asks the person about the recording: up to 45 s, then approval_pending with an approval_id to repeat the call with. " +
+			"Use lock_screen: true to lock a single iPhone when releasing it from a local session, including after a read_only task. Agent and device permissions still apply.",
 		InputSchema: schema[releaseIn](func(p map[string]*jsonschema.Schema) { enum(p["outcome"], outcomes...) }),
 		Annotations: &sdk.ToolAnnotations{IdempotentHint: true, OpenWorldHint: boolp(false)}},
 		func(ctx context.Context, req *sdk.CallToolRequest, in releaseIn) (*sdk.CallToolResult, any, error) {
 			return s.result(req, remote, s.session(req, remote).Release(ctx, gateway.ReleaseRequest{
 				Call:    gateway.Call{Device: strings.TrimSpace(in.Device), ApprovalID: strings.TrimSpace(in.ApprovalID), Progress: progress(ctx, req)},
-				Outcome: in.Outcome, Summary: in.Summary, Export: in.Export})), nil, nil
+				Outcome: in.Outcome, Summary: in.Summary, Export: in.Export, LockScreen: in.LockScreen})), nil, nil
 		})
 
 	sdk.AddTool(srv, &sdk.Tool{Name: "phone_observe", Title: "Read the screen",
@@ -767,7 +770,7 @@ func (s *Server) addTools(srv *sdk.Server, remote bool) {
 	sdk.AddTool(srv, &sdk.Tool{Name: "phone_handoff", Title: "Hand over to the person",
 		Description: "Ask the person to do something on the phone (sign in, enter a code, unlock, solve a captcha) and wait until they hand control back; returns their note and the screen. " +
 			"On a background display, which the person cannot reach, it first moves the apps open there to the phone's own screen, where the rest of the task runs; the result says so. " +
-			"Call it after user_took_over, paused, device_locked or device_needs_setup too; for device_needs_setup it ends by itself once the phone is ready. " +
+			"Call it after user_took_over, paused or device_needs_setup too, or when a device_locked result asks for manual unlock; for device_needs_setup it ends by itself once the phone is ready. " +
 			"Blocks up to 45 s, then returns approval_pending with an approval_id to repeat the call with; if you end your turn meanwhile, the person's answer waits for that call.",
 		InputSchema: schema[handoffIn](nil), Annotations: &sdk.ToolAnnotations{OpenWorldHint: boolp(false)}},
 		func(ctx context.Context, req *sdk.CallToolRequest, in handoffIn) (*sdk.CallToolResult, any, error) {

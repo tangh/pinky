@@ -664,6 +664,9 @@ func (d *Device) live(ctx context.Context) (*media, *hidSession, error) {
 	}
 	d.restartMu.Lock()
 	defer d.restartMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	d.mu.Lock()
 	closed, m, h, moved = d.closed, d.m, d.hid, d.displayMovedLocked()
 	from, to, toID := d.streamOn, d.want, d.wantID

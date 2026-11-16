@@ -30,7 +30,8 @@ It never asks the person: when it stops at blocked_by_policy, swipe there with p
 Act on refs ([12]) from the latest screen; use x,y only for things without a ref.
 Statuses: settled = done; uncertain = it may have happened, observe before anything else and never repeat it blindly;
 approval_pending = the person is deciding, repeat the same call with the approval_id (phone_batch: from that step on);
-approval_denied, blocked_by_policy, stale = nothing was done; user_took_over, paused, device_locked = call phone_handoff;
+approval_denied, blocked_by_policy, stale = nothing was done; user_took_over, paused = call phone_handoff;
+device_locked = follow the result's recovery instructions;
 device_needs_setup = the phone waits for the person to do a step first (the result says which; usually call phone_handoff);
 device_paused = the person paused Pinky's connection to the phone, so ask them to resume it or use another phone;
 device_busy = Pinky on the phone runs a task of its own, so nothing was done: try again later or tell the person;
@@ -295,6 +296,7 @@ func (s *Server) agentLocked(req *sdk.CallToolRequest, remote bool) gateway.Agen
 		// one, as Claude Desktop does after a call times out: the new one
 		// continues the task the old one left.
 		info.Reconnect = true
+		info.LocalMCP = true
 	}
 	return info
 }

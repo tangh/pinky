@@ -211,7 +211,7 @@ func startGateway(c gatewayConfig) (*runningGateway, error) {
 		}
 	}
 
-	g, err := gateway.New(gateway.Options{
+	opt := gateway.Options{
 		Providers: providers, DataDir: dataDir, Policy: pol, Logger: log,
 		ApprovalTimeout: c.ApprovalTimeout, IdleTimeout: c.IdleTimeout, NoScreenshots: c.NoScreenshots,
 		// Fake phones cannot hurt anything, so agents need no first approval
@@ -221,7 +221,18 @@ func startGateway(c gatewayConfig) (*runningGateway, error) {
 		UnlockWindowPIN: c.UnlockWindowPIN,
 		TrafficKeys:     trafficKeys(c.Fake),
 		TrafficTailnet:  trafficTailnet(c.Fake),
-	})
+	}
+	if runtime.GOOS == "darwin" && !c.Fake {
+		path := filepath.Join(dirs.Config, "unattended-unlock.json")
+		opt.UnattendedPIN = func(deviceID string) (string, error) {
+			return unattendedPIN(path, deviceID)
+		}
+		settingsPath := filepath.Join(dirs.Config, "settings.json")
+		opt.LockShortcut = func(deviceID string) string {
+			return loadSettings(settingsPath, log).LockShortcuts[deviceID]
+		}
+	}
+	g, err := gateway.New(opt)
 	if err != nil {
 		ln.Close()
 		return nil, err

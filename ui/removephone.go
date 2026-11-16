@@ -187,6 +187,11 @@ func (a *app) removePhone() {
 			if perr := store.Delete(secret.PINAccount(id)); perr != nil && !errors.Is(perr, secret.ErrNotFound) && !errors.Is(perr, secret.ErrUnsupported) {
 				pinErr = perr
 			}
+			if a.opt.PlaintextPIN != nil {
+				if err := a.opt.PlaintextPIN.Remove(id); pinErr == nil {
+					pinErr = err
+				}
+			}
 		}
 		a.post(func() {
 			st.busy = false
@@ -212,7 +217,7 @@ func (a *app) removePhone() {
 // starts afresh should it come back.
 func (a *app) forgetPhone(id string, history bool) {
 	pin := &a.pin
-	for _, m := range []map[string]bool{pin.saved, pin.asked, pin.unlocking, pin.later, pin.wrong} {
+	for _, m := range []map[string]bool{pin.saved, pin.plaintext, pin.asked, pin.unlocking, pin.later, pin.wrong} {
 		delete(m, id)
 	}
 	if pin.editing == id {

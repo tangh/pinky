@@ -97,22 +97,27 @@ func hubKey(deviceID string, agent bool) string {
 // new, and waits until the stream is open.
 func (g *Gateway) join(ctx context.Context, key string, dev driver.Device, opt driver.StreamOptions, m func(*hub) member) (*hub, member, error) {
 	g.hubMu.Lock()
+	if g.standbyHubs[key] {
+		g.hubMu.Unlock()
+		return nil, nil, errScreenStandby
+	}
 	if g.hubsClosed {
 		g.hubMu.Unlock()
 		return nil, nil, errors.New("the gateway is stopping")
 	}
 	h := g.hubs[key]
-	opening := false
+	var openCtx context.Context
 	if h == nil {
-		h = &hub{g: g, key: key, ready: make(chan struct{}), members: map[member]struct{}{}}
+		var cancel context.CancelFunc
+		openCtx, cancel = context.WithCancel(g.ctx)
+		h = &hub{g: g, key: key, ready: make(chan struct{}), members: map[member]struct{}{}, cancel: cancel}
 		g.hubs[key] = h
-		opening = true
 	}
 	mem := m(h)
 	h.add(mem)
 	g.hubMu.Unlock()
-	if opening {
-		go h.open(dev, opt)
+	if openCtx != nil {
+		go h.open(openCtx, dev, opt)
 	}
 	select {
 	case <-h.ready:
@@ -174,17 +179,15 @@ func (g *Gateway) watchShot(ctx context.Context, key string, dev driver.Device) 
 }
 
 // open starts the device's stream and fans it out until it ends.
-func (h *hub) open(dev driver.Device, opt driver.StreamOptions) {
-	ctx, cancel := context.WithCancel(h.g.ctx)
+func (h *hub) open(ctx context.Context, dev driver.Device, opt driver.StreamOptions) {
 	src, err := dev.Stream(ctx, opt)
 	if err != nil {
-		cancel()
 		h.end(fmt.Errorf("open the video stream: %w", err))
 		close(h.ready)
 		return
 	}
 	h.mu.Lock()
-	h.src, h.cancel = src, cancel
+	h.src = src
 	h.codec = src.Codec()
 	h.w, h.h = src.Size()
 	left := h.ended // everyone left while it opened
@@ -309,6 +312,9 @@ func (h *hub) leave(m member) {
 		k.finish()
 	}
 	if last {
+		if h.cancel != nil {
+			h.cancel()
+		}
 		h.closeSource()
 	}
 }
@@ -316,15 +322,12 @@ func (h *hub) leave(m member) {
 // closeSource closes the device's stream, once it is open.
 func (h *hub) closeSource() {
 	h.mu.Lock()
-	src, cancel := h.src, h.cancel
+	src := h.src
 	h.mu.Unlock()
 	if src == nil {
 		return
 	}
-	h.srcOnce.Do(func() {
-		cancel()
-		src.Close()
-	})
+	h.srcOnce.Do(func() { src.Close() })
 }
 
 // end closes the hub after its stream ended: every member gets what is
@@ -350,6 +353,9 @@ func (h *hub) end(err error) {
 	g.hubMu.Unlock()
 	for _, m := range ms {
 		m.finish()
+	}
+	if h.cancel != nil {
+		h.cancel()
 	}
 	h.closeSource()
 }

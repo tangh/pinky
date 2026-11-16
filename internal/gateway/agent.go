@@ -38,6 +38,8 @@ type AgentInfo struct {
 	// its task (resume.go). Agents on this computer, whose client may drop
 	// a session and start a new one.
 	Reconnect bool
+	// LocalMCP marks a session connected over the local MCP socket.
+	LocalMCP bool
 	// Trusted marks Pinky's own agent, which the person starts with a task
 	// in Pinky's window: it needs no New agent approval, as the person just
 	// asked for it. Its scope and everything else work as any agent's.
@@ -112,6 +114,8 @@ type Result struct {
 	Message    string // one or two plain sentences for the agent
 	Device     string
 	DeviceName string
+	// Suppress the reconnect hint in results from phone_connect itself.
+	autoUnlockAttempted bool
 	// Screen is the screen after the call as the agent may see it: blocked
 	// apps are hidden and events are filtered.
 	Screen *screen.Screen
@@ -229,7 +233,8 @@ type ReleaseRequest struct {
 	Summary string
 	// Export saves the task's report in the phone's folder on Pinky's
 	// computer once it ends (save.go).
-	Export bool
+	Export     bool
+	LockScreen bool
 }
 
 // ObserveRequest is phone_observe.
@@ -538,6 +543,14 @@ func (g *Gateway) finish(l *lease, r *Result) *Result {
 		}
 	}
 	g.mu.Unlock()
+	if r.Status == StatusLocked && !r.autoUnlockAttempted && g.eligibleForAutoUnlock(l) {
+		g.mu.Lock()
+		failed := l.dev.unattendedUnlockFailed
+		g.mu.Unlock()
+		if pin, err := g.opt.UnattendedPIN(l.dev.id); !failed && err == nil && pin != "" {
+			r.Message = "The iPhone is locked. Repeat phone_connect with the same device, task name and options to try automatic unlock."
+		}
+	}
 	if note != "" {
 		r.Message = joinNote(r.Message, note)
 	}
@@ -1228,6 +1241,10 @@ func (g *Gateway) firstScreen(ctx context.Context, l *lease) *Result {
 	g.mu.Unlock()
 	ctx, cancel := g.callCtx(ctx, l)
 	defer cancel()
+	if res := g.unlockOnConnect(ctx, l); res != nil {
+		res.Task = l.task.id
+		return g.finish(l, res)
+	}
 	g.readyScreen(ctx, l)
 	g.mu.Lock()
 	g.startVideoLocked(l)
@@ -1242,7 +1259,9 @@ func (g *Gateway) firstScreen(ctx context.Context, l *lease) *Result {
 		})
 	}
 	if err != nil {
-		return g.finish(l, g.readError(l, err))
+		res := g.readError(l, err)
+		res.autoUnlockAttempted = true
+		return g.finish(l, res)
 	}
 	res := g.screenResult(l, cur, true)
 	g.startShot(l.dev, cur)
@@ -1264,6 +1283,7 @@ func (g *Gateway) firstScreen(ctx context.Context, l *lease) *Result {
 		res.Message += " The person is in control of the phone; call phone_handoff to wait until they hand it back."
 	case cur.Locked:
 		res.Status = StatusLocked
+		res.autoUnlockAttempted = true
 		res.Message += " " + lockedNote(r, "The phone is locked; call phone_handoff so the person can unlock it.")
 	}
 	return g.finish(l, res)
@@ -1524,6 +1544,9 @@ func (s *Session) Release(ctx context.Context, req ReleaseRequest) *Result {
 	if len(ls) == 0 {
 		return &Result{Status: StatusSettled, Message: "Nothing to release."}
 	}
+	if req.LockScreen && (!s.agent.LocalMCP || len(ls) != 1) {
+		return errResult(ErrInvalidArgument, "lock_screen requires a local MCP session and a single selected phone. Release without lock_screen to end the task normally.")
+	}
 	sort.Slice(ls, func(i, j int) bool { return ls[i].dev.id < ls[j].dev.id })
 	var asked []*lease
 	for _, l := range ls {
@@ -1543,6 +1566,10 @@ func (s *Session) Release(ctx context.Context, req ReleaseRequest) *Result {
 		answer = out
 	}
 	give := answer.Decision.Allows()
+	var lockNote string
+	if req.LockScreen {
+		lockNote = g.lockOnRelease(ctx, s, ls[0])
+	}
 	g.mu.Lock()
 	var names []string
 	var exports []taskExport
@@ -1563,7 +1590,11 @@ func (s *Session) Release(ctx context.Context, req ReleaseRequest) *Result {
 				Text: text, Status: string(StatusSettled), At: time.Now()}, "", "")
 			exports = append(exports, e)
 		}
-		g.addStepLocked(l.task, StepView{Tool: "phone_release", Args: argsJSON(map[string]any{"outcome": outcome, "summary": req.Summary}),
+		args := map[string]any{"outcome": outcome, "summary": req.Summary}
+		if req.LockScreen {
+			args["lock_screen"] = true
+		}
+		g.addStepLocked(l.task, StepView{Tool: "phone_release", Args: argsJSON(args),
 			Text: "Finished: " + outcome, Status: string(StatusSettled), At: time.Now()}, "", "")
 		g.endLeaseLocked(l, outcome, req.Summary)
 	}
@@ -1573,6 +1604,7 @@ func (s *Session) Release(ctx context.Context, req ReleaseRequest) *Result {
 	}
 	sort.Strings(names)
 	res := &Result{Status: StatusSettled, Message: fmt.Sprintf("Released %s.", strings.Join(names, ", "))}
+	res.Message = joinNote(res.Message, lockNote)
 	if len(released) == 1 {
 		res.Device, res.DeviceName = released[0].dev.id, released[0].dev.name()
 	}

@@ -399,14 +399,17 @@ func (a *app) phoneKeys(c *mg.Context, d gateway.DeviceView, size float32, off s
 	key := func(ic *mg.SVG, label string, k driver.Key) {
 		b := mg.ButtonBase(c).Size(size, size-4).Radius(rControl).Center().Label(label).Tooltip(label)
 		col := p.ink2
-		if off != "" {
-			b.Disabled(true).Tooltip(off)
+		if off != "" || d.ScreenStandby {
+			b.Disabled(true)
+			if off != "" {
+				b.Tooltip(off)
+			}
 			col = p.ink3
 		} else if b.Hovered() {
 			b.Background(p.bg3)
 			col = p.ink
 		}
-		if b.Clicked() && off == "" {
+		if b.Clicked() && off == "" && !d.ScreenStandby {
 			id := d.Info.ID
 			a.call(id, locales.PhonePressKey(label), func() error { return a.api.Key(id, k) })
 		}
@@ -504,6 +507,13 @@ func (a *app) moreControls(c *mg.Context, d gateway.DeviceView, m *mirror) {
 	b.TextColor(col).Children(func() { mg.Icon(c, icMore).FontSize(iconLarge) })
 	mg.PopoverBase(c, b, &open, func(panel mg.Element) {
 		menuPanel(c, panel).Width(300).Margin(sp2, 0, 0, 0)
+		if a.canLockPhone(d) {
+			label := locales.PersonalLockPhone()
+			if menuItem(c, icLock, label, mg.Color{}).Clicked() {
+				open = false
+				a.call(id, label, func() error { return a.opt.LockPhone(id) })
+			}
+		}
 		if menuItem(c, icCamera, locales.PhoneTakeScreenshot(), mg.Color{}).Clicked() {
 			open = false
 			a.saveScreenshot(m, d.Info.Name)

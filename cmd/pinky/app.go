@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -208,12 +209,33 @@ func runApp(args []string) error {
 	}
 	defer signal.Stop(signals)
 	ready := false
+	var plaintext *ui.PlaintextPINOptions
+	if runtime.GOOS == "darwin" && !c.Fake {
+		path := filepath.Join(dirs.Config, "unattended-unlock.json")
+		plaintext = &ui.PlaintextPINOptions{
+			Has: func(id string) bool {
+				pin, err := unattendedPIN(path, id)
+				return err == nil && pin != ""
+			},
+			Save:   func(id, pin string) error { return savePlaintextPIN(path, id, pin) },
+			Remove: func(id string) error { return removePlaintextPIN(path, id) },
+			Unlock: func(id string) error {
+				if !unlock.on.Load() {
+					return gateway.ErrNoUnlock
+				}
+				return rg.G.UnlockDirect(id)
+			},
+		}
+	}
 	err = ui.Run(clientAPI(rg, tel, c.Fake), ui.Options{
-		BindShow: func(f func()) { show.Store(&f) },
-		Version:  version,
-		Theme:    *theme,
-		Hidden:   *background,
-		Settings: &settings,
+		BindShow:             func(f func()) { show.Store(&f) },
+		Version:              version,
+		Theme:                *theme,
+		Hidden:               *background,
+		Settings:             &settings,
+		PlaintextPIN:         plaintext,
+		LockPhone:            rg.G.LockScreen,
+		LockShortcutSettings: runtime.GOOS == "darwin" && !c.Fake,
 		// The client's own lines, as the app's log: what the person's
 		// feedback carries.
 		Log:       c.Log,

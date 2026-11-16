@@ -375,12 +375,18 @@ func (s *Session) Act(ctx context.Context, c Call, a Action) *Result {
 // locked phone unlocks it through an unlock window, when one may
 // (unlockwindow.go), and goes on; the caller does not hold d.act.
 func (g *Gateway) gate(l *lease, approvalID string, action bool) *Result {
-	return g.gateOnce(l, approvalID, action, true, windowTake)
+	return g.gateOnce(l, approvalID, action, false, true, windowTake)
 }
 
 // gateHeld is gate for a caller that holds d.act.
 func (g *Gateway) gateHeld(l *lease, approvalID string, action bool) *Result {
-	return g.gateOnce(l, approvalID, action, true, windowHeld)
+	return g.gateOnce(l, approvalID, action, false, true, windowHeld)
+}
+
+// gateCall is gate; with allowLocked, a locked phone does not refuse the
+// call (the personal lock and unlock controls act on a locked phone).
+func (g *Gateway) gateCall(l *lease, approvalID string, action, allowLocked bool) *Result {
+	return g.gateOnce(l, approvalID, action, allowLocked, true, windowTake)
 }
 
 // gateOnce is gate. With fresh, an action on a phone the gateway last saw
@@ -388,7 +394,7 @@ func (g *Gateway) gateHeld(l *lease, approvalID string, action bool) *Result {
 // phone may have been unlocked since, by a script or by hand, and the
 // gateway reads the lock state only every few seconds (pollLocks). use says
 // how an unlock window may unlock it then.
-func (g *Gateway) gateOnce(l *lease, approvalID string, action, fresh bool, use windowUse) *Result {
+func (g *Gateway) gateOnce(l *lease, approvalID string, action, allowLocked, fresh bool, use windowUse) *Result {
 	// The wait leaves the call time to act within its budget: a phone
 	// moving to another connection for the task may take a minute
 	// (switchWait).
@@ -446,12 +452,12 @@ func (g *Gateway) gateOnce(l *lease, approvalID string, action, fresh bool, use 
 			Message: fmt.Sprintf("An approval is open on this phone (%s: %s), so it takes no other action. Nothing was done. Repeat that %s call with approval_id %q, or use phone_observe meanwhile.",
 				busy.Rule, busy.Title, tool, busy.ID)}
 	}
-	if d.locked && l.bg == nil {
+	if d.locked && l.bg == nil && !allowLocked {
 		seq := d.lockSeq
 		g.mu.Unlock()
 		if fresh && g.unlockedNow(l, seq) {
 			// Everything above may have changed while the phone answered.
-			return g.gateOnce(l, approvalID, action, false, use)
+			return g.gateOnce(l, approvalID, action, allowLocked, false, use)
 		}
 		const locked = "The phone is locked. Nothing was done. Call phone_handoff so the person can unlock it."
 		if use == windowNone {
@@ -463,7 +469,7 @@ func (g *Gateway) gateOnce(l *lease, approvalID string, action, fresh bool, use 
 			return g.withCurrentScreen(l, statusResult(StatusStale, "%s", windowStaleMessage))
 		case r.unlocked():
 			// Everything above may have changed meanwhile.
-			return g.gateOnce(l, approvalID, action, false, windowNone)
+			return g.gateOnce(l, approvalID, action, allowLocked, false, windowNone)
 		default:
 			return g.withCurrentScreen(l, statusResult(StatusLocked, "%s", lockedNote(r, locked)))
 		}
@@ -1994,7 +2000,7 @@ func notRunStatus(res *Result) string {
 // meanwhile: it unlocks it, and the action runs only where it is aimed at
 // no screen (windowHeld, a launch).
 func (g *Gateway) preflight(ctx context.Context, l *lease, use windowUse) *Result {
-	if res := g.gateOnce(l, "", true, true, use); res != nil {
+	if res := g.gateOnce(l, "", true, false, true, use); res != nil {
 		return res
 	}
 	if ctx.Err() != nil {
@@ -2522,6 +2528,10 @@ func (g *Gateway) observe(ctx context.Context, d *device, ocr bool) (*screen.Scr
 // observeOCR is observe with the kind of OCR the read asks for.
 func (g *Gateway) observeOCR(ctx context.Context, d *device, mode readOCR) (*screen.Screen, error) {
 	g.mu.Lock()
+	if d.screenStandby {
+		g.mu.Unlock()
+		return nil, driver.ErrLocked
+	}
 	dev, onBG := g.screenOfLocked(d)
 	video := d.video
 	g.mu.Unlock()

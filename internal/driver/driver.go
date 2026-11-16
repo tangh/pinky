@@ -627,6 +627,11 @@ type Unlocker interface {
 	Unlock(ctx context.Context, pin string) error
 }
 
+// DisplayStreamStopper stops capture without closing the device connection.
+type DisplayStreamStopper interface {
+	StopDisplayStream(ctx context.Context) error
+}
+
 // DiskImageDownloader is a Provider that can download the developer disk
 // image a computer without Xcode lacks, or whose image Apple's signing
 // server refused (iPhones), from a third-party mirror, when the person

@@ -86,7 +86,9 @@ type device struct {
 	firstUnlock bool
 	// screenOff is set while an idle phone that someone watches has its
 	// own screen off without a lock screen (wake.go).
-	screenOff bool
+	screenOff              bool
+	unattendedUnlockFailed bool // cleared when the phone is seen unlocked
+	screenStandby          bool // explicit lock stopped capture until unlock
 	// busy is who holds the phone while the agent's task waits for it:
 	// Pinky on the phone, or another computer (onphone.go).
 	busy *driver.BusyError

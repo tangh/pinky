@@ -142,6 +142,9 @@ func (g *Gateway) RemoveDevice(ctx context.Context, deviceID string, opt RemoveO
 // keeps about it in memory. The caller holds g.mu.
 func (g *Gateway) dropSettingsLocked(id string) {
 	g.dropWindowLocked(id)
+	g.hubMu.Lock()
+	delete(g.standbyHubs, id)
+	g.hubMu.Unlock()
 	delete(g.devices, id)
 	delete(g.background, id)
 	delete(g.trafficOn, id)

@@ -110,6 +110,16 @@ const (
 // build of a window that shows nothing (unseen) opens none.
 func (a *app) mirrorFor(id string) *mirror {
 	m := a.mirrors[id]
+	if d := a.device(id); d != nil && d.ScreenStandby {
+		if m == nil {
+			m = &mirror{a: a, id: id, state: "still"}
+			a.mirrors[id] = m
+		} else if m.state != "still" {
+			m.hold()
+		}
+		m.used = a.buildSeq
+		return m
+	}
 	if m == nil {
 		m = &mirror{a: a, id: id}
 		a.mirrors[id] = m
@@ -695,7 +705,8 @@ func (a *app) mirrorView(c *mg.Context, m *mirror, d gateway.DeviceView, t *gate
 	box := m.boxes[where]
 	// The agent's own display is never locked and takes no input: the
 	// person uses the phone's screen.
-	locked := a.isLocked(d) && !m.agent
+	standby := d.ScreenStandby && !m.agent
+	locked := (a.isLocked(d) || standby) && !m.agent
 	step, kind, outline := overlayStep(t)
 	var way shotMarks
 	if outline && kind == stepWait {
@@ -717,7 +728,7 @@ func (a *app) mirrorView(c *mg.Context, m *mirror, d gateway.DeviceView, t *gate
 	switch {
 	case m.agent:
 		scr.Label(locales.MirrorAgentScreenLabel(agentOrTheAgent(t), d.Info.Name))
-	case !tile:
+	case !tile && !standby:
 		scr.Focusable().FocusRing(false).Cursor(mg.CursorPointer).Label(locales.MirrorScreenLabel(d.Info.Name)).
 			HandleInput(func(ev mg.InputEvent) bool {
 				m.lookedAt = time.Now()
@@ -783,7 +794,7 @@ func (a *app) mirrorView(c *mg.Context, m *mirror, d gateway.DeviceView, t *gate
 		}
 		// A still, or a still opening its stream again, shows the picture
 		// it holds: halved as often as this surface's pixels need.
-		if m.bitmap != nil && (m.state == "playing" || m.state == "still" || m.state == "connecting") {
+		if !standby && m.bitmap != nil && (m.state == "playing" || m.state == "still" || m.state == "connecting") {
 			bm, src := m.halves.pictureFor(m.bitmap, m.turn, r, pt.Scale())
 			pt.Clip(r, radius, func() { drawTurned(pt, bm, src, r, m.turn) })
 		}
@@ -808,7 +819,7 @@ func (a *app) mirrorView(c *mg.Context, m *mirror, d gateway.DeviceView, t *gate
 			// person to unlock by hand: the pill sits where the PIN pad
 			// comes up. Clicks go through them either way.
 			shown := float32(1)
-			if !tile {
+			if !tile && !standby {
 				shown = scr.Animate("lock", b2f(!scr.Hovered()), 150*time.Millisecond)
 			}
 			mg.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(mg.RGBA(10, 12, 18, 0.62)).Opacity(shown).PassThrough()

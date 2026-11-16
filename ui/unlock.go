@@ -22,6 +22,7 @@ import (
 
 // pinState is the PINs' part of the client.
 type pinState struct {
+	plaintext map[string]bool // phones with a saved plaintext PIN
 	ready     bool            // the keychain was probed
 	supported bool            // it can keep PINs
 	probing   bool            // a probe is under way
@@ -40,6 +41,14 @@ type pinState struct {
 	// changes: phones lock out, or erase themselves, after repeated wrong
 	// PINs. The person can still try it once more with Try again.
 	wrong map[string]bool
+}
+
+// PlaintextPINOptions connects the personal UI to the local PIN file.
+type PlaintextPINOptions struct {
+	Has    func(id string) bool
+	Save   func(id, pin string) error
+	Remove func(id string) error
+	Unlock func(id string) error
 }
 
 // notAvailableHere is what the client says where the system has no
@@ -82,8 +91,12 @@ func (a *app) loadPINs() {
 			supported = keychainSupported(store)
 		}
 		has := map[string]bool{}
+		plaintext := map[string]bool{}
 		for _, id := range ids {
 			has[id] = store.Has(secret.PINAccount(id))
+			if a.opt.PlaintextPIN != nil && a.opt.PlaintextPIN.Has(id) {
+				plaintext[id] = true
+			}
 		}
 		a.post(func() {
 			if probe {
@@ -91,6 +104,9 @@ func (a *app) loadPINs() {
 			}
 			for id, ok := range has {
 				st.saved[id] = ok
+			}
+			for id, saved := range plaintext {
+				st.plaintext[id] = saved
 			}
 		})
 	}()
@@ -117,6 +133,10 @@ func (a *app) canRetryUnlock(id string) bool { return a.pin.wrong[id] && a.unloc
 // unlock enters the phone's saved PIN, after Touch ID, and says in plain
 // words what went wrong.
 func (a *app) unlock(id string) {
+	a.unlockWith(id, a.api.Unlock, true)
+}
+
+func (a *app) unlockWith(id string, run func(string) error, keychain bool) {
 	if a.pin.unlocking[id] {
 		return
 	}
@@ -126,21 +146,49 @@ func (a *app) unlock(id string) {
 		name = d.Info.Name
 	}
 	a.call(id, locales.UnlockCallWhat(), func() error {
-		err := a.api.Unlock(id)
+		err := run(id)
 		a.post(func() {
 			delete(a.pin.unlocking, id)
 			switch {
 			case err == nil:
 				delete(a.pin.wrong, id)
-			case errors.Is(err, driver.ErrLocked):
+			case keychain && errors.Is(err, driver.ErrLocked):
 				a.pin.wrong[id] = true
 			}
-			if msg := unlockError(err, name); msg != "" {
+			msg := unlockError(err, name)
+			if !keychain && errors.Is(err, driver.ErrLocked) {
+				msg = locales.PersonalDirectUnlockFailed()
+			}
+			if msg != "" {
 				a.toasts = append(a.toasts, msg)
 			}
 		})
 		return nil
 	})
+}
+
+func (a *app) plaintextAvailable(d gateway.DeviceView) bool {
+	return a.opt.PlaintextPIN != nil && d.Info.Platform == driver.IOS && !d.Info.Virtual
+}
+
+func (a *app) canUnlockDirectly(id string) bool {
+	d := a.device(id)
+	return d != nil && a.plaintextAvailable(*d) && d.Features.Unlock &&
+		a.settings.UnlockFromComputer && a.pin.plaintext[id]
+}
+
+func (a *app) directUnlockButton(c *mg.Context, id string) {
+	if !a.canUnlockDirectly(id) {
+		return
+	}
+	label := locales.PersonalUnlockDirect()
+	busy := a.pin.unlocking[id]
+	if busy {
+		label = locales.UnlockBusy()
+	}
+	if button(c, label, btnOpt{kind: btnPrimary}).Disabled(busy).Margin(4, 0, 0, 0).FillWidth().Clicked() {
+		a.unlockWith(id, a.opt.PlaintextPIN.Unlock, false)
+	}
 }
 
 func unlockError(err error, name string) string {
@@ -210,6 +258,7 @@ func (a *app) unlockControls(c *mg.Context, n gateway.NeedView) {
 	p := pal(c)
 	if a.canUnlockHere(n.DeviceID) {
 		a.unlockButton(c, n.DeviceID).Margin(12, 0, 0, 0).FillWidth()
+		a.directUnlockButton(c, n.DeviceID)
 		_, keep := unlockWords()
 		mg.Text(c, locales.UnlockOrOnPhone()).FontSize(fsSmall).TextColor(p.ink2).TextAlign(mg.Center).Margin(8, 0, 0, 0)
 		mg.Text(c, keep).FontSize(fsCaption).TextColor(p.ink3).TextAlign(mg.Center).Margin(6, 0, 0, 0)
@@ -219,6 +268,7 @@ func (a *app) unlockControls(c *mg.Context, n gateway.NeedView) {
 	if a.canRetryUnlock(n.DeviceID) {
 		a.retryButton(c, n.DeviceID).Margin(10, 0, 0, 0).FillWidth()
 	}
+	a.directUnlockButton(c, n.DeviceID)
 	if d := a.device(n.DeviceID); d != nil && a.pinMissing(*d) {
 		mg.Column(c).Margin(10, 0, 0, 0).Gap(8).Children(func() { a.pinForm(c, *d, "card") })
 	}
@@ -275,10 +325,18 @@ func (a *app) pinForm(c *mg.Context, d gateway.DeviceView, where string) {
 	case open:
 		in := mg.TextInput(c.Key(fmt.Sprintf("pin-%s-%s-%d", where, id, st.gen)), &st.value).Password().
 			Placeholder(locales.PinPlaceholder()).Label(locales.PinFieldLabel(name)).AutoFocus().MaxWidth(260)
-		mg.Row(c).Gap(8).AlignItems(mg.Center).Children(func() {
-			save := button(c, locales.PinSave(), btnOpt{kind: btnPrimary}).Disabled(st.busy || st.value == "")
+		mg.Row(c).Gap(8).AlignItems(mg.Center).Wrap().Children(func() {
+			label := locales.PinSave()
+			if a.plaintextAvailable(d) {
+				label = locales.PersonalSaveKeychain()
+			}
+			save := button(c, label, btnOpt{kind: btnPrimary}).Disabled(st.busy || st.value == "")
 			if (save.Clicked() || in.Submitted()) && !st.busy && st.value != "" {
 				a.savePIN(id, name)
+			}
+			if a.plaintextAvailable(d) && button(c, locales.PersonalSavePlaintext(), btnOpt{}).
+				Disabled(st.busy || st.value == "").Clicked() && !st.busy && st.value != "" {
+				a.savePlaintextPIN(id, name)
 			}
 			if button(c, locales.PinCancel(), btnOpt{}).Clicked() {
 				st.editing, st.value, st.err = "", "", ""
@@ -292,11 +350,18 @@ func (a *app) pinForm(c *mg.Context, d gateway.DeviceView, where string) {
 			mg.Text(c, st.err).FontSize(fsSmall).TextColor(p.red).Role(mg.RoleStatus)
 		}
 		mg.Text(c, keep).FontSize(fsCaption).TextColor(p.ink3)
+		if a.plaintextAvailable(d) {
+			mg.Text(c, locales.PersonalPlaintextDescription()).FontSize(fsCaption).TextColor(p.ink3)
+		}
 	case st.saved[id]:
 		mg.Row(c).Gap(12).AlignItems(mg.Center).Wrap().Children(func() {
 			mg.Row(c).Gap(6).AlignItems(mg.Center).Children(func() {
 				mg.Icon(c, icLock).FontSize(iconSmall).TextColor(p.ink2)
-				mg.Text(c, locales.PinSaved()).FontSize(fsSmall).TextColor(p.ink2)
+				label := locales.PinSaved()
+				if a.plaintextAvailable(d) {
+					label = locales.PersonalKeychainSaved()
+				}
+				mg.Text(c, label).FontSize(fsSmall).TextColor(p.ink2)
 			})
 			if linkButton(c, locales.PinChange()).Label(locales.PinChangeLabel(name)).Clicked() {
 				st.editing, st.where, st.value, st.err = id, where, "", ""
@@ -306,10 +371,67 @@ func (a *app) pinForm(c *mg.Context, d gateway.DeviceView, where string) {
 			}
 		})
 	default:
-		if button(c, locales.PinSaveOpen(), btnOpt{small: true}).Label(locales.PinSaveLabel(name)).Clicked() {
+		label := locales.PinSaveOpen()
+		accessible := locales.PinSaveLabel(name)
+		if a.plaintextAvailable(d) {
+			label = locales.PersonalSaveKeychain()
+			accessible = label
+		}
+		if button(c, label, btnOpt{small: true}).Label(accessible).Clicked() {
 			st.editing, st.where, st.value, st.err = id, where, "", ""
 		}
 	}
+	if a.plaintextAvailable(d) && !open {
+		mg.Row(c).Gap(8).AlignItems(mg.Center).Wrap().Children(func() {
+			if st.plaintext[id] {
+				mg.Text(c, locales.PersonalPlaintextSaved()).FontSize(fsSmall).TextColor(p.ink2)
+				if linkButton(c, locales.PinChange()).Label(locales.PersonalSavePlaintext()).Clicked() {
+					st.editing, st.where, st.value, st.err = id, where, "", ""
+				}
+				if linkButton(c, locales.PinRemove()).Label(locales.PersonalRemovePlaintext()).Clicked() {
+					a.removePlaintextPIN(id)
+				}
+			} else if button(c, locales.PersonalSavePlaintext(), btnOpt{small: true}).Clicked() {
+				st.editing, st.where, st.value, st.err = id, where, "", ""
+			}
+		})
+	}
+}
+
+func (a *app) savePlaintextPIN(id, name string) {
+	st := &a.pin
+	pin := st.value
+	if len([]rune(pin)) < 4 {
+		st.err = locales.PinErrShort(name)
+		return
+	}
+	st.value, st.err, st.busy = "", "", true
+	st.gen++
+	go func() {
+		err := a.opt.PlaintextPIN.Save(id, pin)
+		a.post(func() {
+			st.busy = false
+			if err != nil {
+				st.err = locales.PinErrSave(err.Error())
+				return
+			}
+			st.plaintext[id], st.editing = true, ""
+			a.toasts = append(a.toasts, locales.PersonalPlaintextSaved())
+		})
+	}()
+}
+
+func (a *app) removePlaintextPIN(id string) {
+	go func() {
+		err := a.opt.PlaintextPIN.Remove(id)
+		a.post(func() {
+			if err != nil {
+				a.toasts = append(a.toasts, locales.PinErrRemove(err.Error()))
+			} else {
+				delete(a.pin.plaintext, id)
+			}
+		})
+	}()
 }
 
 // savePIN puts the typed PIN in the keychain and forgets it. The phone's
@@ -386,10 +508,11 @@ func (a *app) removePIN(id, name string) {
 func (a *app) lockCard(c *mg.Context, d gateway.DeviceView) {
 	id := d.Info.ID
 	canUnlock, missing, wrong := a.canUnlockHere(id), a.pinMissing(d), a.pin.wrong[id]
-	if !canUnlock && !missing && !wrong {
+	direct := a.canUnlockDirectly(id)
+	if !canUnlock && !missing && !wrong && !direct {
 		return // this computer cannot unlock it: the mirror's lock says enough
 	}
-	if missing && a.pin.later[id] && a.pin.editing != id {
+	if missing && !direct && a.pin.later[id] && a.pin.editing != id {
 		return
 	}
 	p := pal(c)
@@ -405,12 +528,25 @@ func (a *app) lockCard(c *mg.Context, d gateway.DeviceView) {
 			if a.canRetryUnlock(id) {
 				a.retryButton(c, id).Margin(4, 0, 0, 0).FillWidth()
 			}
+			a.directUnlockButton(c, id)
 			return
 		}
 		if canUnlock {
 			mg.Text(c, locales.UnlockFromHere()).FontSize(fsSmall).TextColor(p.ink2).LineHeight(1.4)
 			a.unlockButton(c, id).Margin(4, 0, 0, 0).FillWidth()
+			a.directUnlockButton(c, id)
 			mg.Text(c, keep).FontSize(fsCaption).TextColor(p.ink3)
+			if a.plaintextAvailable(d) && !direct {
+				if a.pin.editing == id && a.pin.where == "lock" {
+					a.pinForm(c, d, "lock")
+				} else if button(c, locales.PersonalSavePlaintext(), btnOpt{small: true}).Clicked() {
+					a.pin.editing, a.pin.where, a.pin.value, a.pin.err = id, "lock", "", ""
+				}
+			}
+			return
+		}
+		if direct {
+			a.directUnlockButton(c, id)
 			return
 		}
 		mg.Text(c, unlockPitch()).

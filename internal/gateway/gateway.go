@@ -79,6 +79,11 @@ type Options struct {
 	// for the gateway to keep in memory while the window is open
 	// (unlockwindow.go). Nil means no unlock windows.
 	UnlockWindowPIN func(ctx context.Context, deviceID string, length time.Duration) (string, error)
+	// UnattendedPIN supplies a locally configured iPhone PIN without prompting.
+	// It returns an empty string and no error for an unconfigured device.
+	UnattendedPIN func(deviceID string) (string, error)
+	// LockShortcut returns a locally configured shortcut name for the iPhone.
+	LockShortcut func(deviceID string) string
 
 	// Pinky's traffic capture (capture.go). TrafficPort is the proxy's
 	// port, default TrafficPort; TrafficSetupPort the port of its setup
@@ -163,10 +168,11 @@ type Gateway struct {
 
 	// hubMu guards the video streams (streams.go). It is never held while
 	// taking g.mu.
-	hubMu      sync.Mutex
-	hubs       map[string]*hub
-	hubsClosed bool
-	slowShots  map[string]time.Time // when frameShot last logged a slow picture of a stream (frameshot.go)
+	hubMu       sync.Mutex
+	hubs        map[string]*hub
+	standbyHubs map[string]bool // main display hubs held closed, under hubMu
+	hubsClosed  bool
+	slowShots   map[string]time.Time // when frameShot last logged a slow picture of a stream (frameshot.go)
 
 	// Guarded by mu.
 	recordOn         bool                      // record the screen of new tasks
@@ -1004,7 +1010,10 @@ func (g *Gateway) pollLocks(ctx context.Context) {
 	}
 	g.mu.Unlock()
 	for _, d := range report {
-		g.checkLock(ctx, d)
+		if d.act.TryLock() {
+			g.checkLock(ctx, d)
+			d.act.Unlock()
+		}
 	}
 	for _, d := range screens {
 		g.checkScreen(ctx, d)
@@ -1020,7 +1029,9 @@ func (g *Gateway) pollLocks(ctx context.Context) {
 
 // checkLock reads the lock state from a LockReporter, if the driver has one.
 func (g *Gateway) checkLock(ctx context.Context, d *device) {
-	dev := g.driverOf(d)
+	g.mu.Lock()
+	dev, standby := d.dev, d.screenStandby
+	g.mu.Unlock()
 	lr, ok := dev.(driver.LockReporter)
 	if !ok {
 		return
@@ -1031,6 +1042,14 @@ func (g *Gateway) checkLock(ctx context.Context, d *device) {
 			g.setOffline(d, "")
 		}
 		return
+	}
+	if standby && !locked {
+		if w, ok := dev.(driver.Waker); ok {
+			on, err := w.ScreenOn(ctx)
+			if err != nil || !on {
+				return
+			}
+		}
 	}
 	g.setLocked(d, locked)
 }
@@ -1047,14 +1066,22 @@ func (g *Gateway) setLocked(d *device, locked bool) {
 // setLockedLocked is setLocked with g.mu held, which it releases.
 func (g *Gateway) setLockedLocked(d *device, locked bool) {
 	d.lockSeq++
+	resumed := !locked && d.screenStandby
 	if !locked {
 		// Whoever unlocked it, the unlock card no longer says the phone
 		// did not take the PIN, and the phone has been unlocked since it
 		// started (unlockwindow.go).
 		delete(g.pinRefused, d.id)
 		d.firstUnlock = false
+		d.unattendedUnlockFailed = false
+		if resumed {
+			d.screenStandby = false
+			g.hubMu.Lock()
+			delete(g.standbyHubs, d.id)
+			g.hubMu.Unlock()
+		}
 	}
-	if d.locked == locked {
+	if d.locked == locked && !resumed {
 		g.mu.Unlock()
 		return
 	}

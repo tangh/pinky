@@ -111,6 +111,8 @@ type DeviceView struct {
 	// not back since Pinky started, what Pinky recorded before (seen.go).
 	// Zero while it is connected, and when Pinky does not know.
 	LastSeen time.Time
+	// ScreenStandby holds the mirror closed after an explicit screen lock.
+	ScreenStandby bool
 }
 
 // Features are the optional driver capabilities the client has controls for.

@@ -157,6 +157,9 @@ func (g *Gateway) askRecordings(ctx context.Context, s *Session, ls []*lease, re
 	l := ls[0]
 	var key strings.Builder
 	fmt.Fprintf(&key, "%s\x00%s\x00%s", req.Device, outcome, req.Summary)
+	if req.LockScreen {
+		key.WriteString("\x00lock_screen")
+	}
 	for _, x := range ls {
 		fmt.Fprintf(&key, "\x00%s", x.task.id)
 	}

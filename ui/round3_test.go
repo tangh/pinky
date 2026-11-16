@@ -1109,3 +1109,48 @@ func TestConnectError(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaintextPINOffersSeparateUnlock(t *testing.T) {
+	ta := newTestApp(t, fakeapi.OnePhone)
+	ta.waitFor(t, "the phones and the keychain probe", func() bool { return ta.pin.ready && len(ta.devices) > 0 })
+	d := ta.devices[0]
+	d.Info.Platform, d.Status, d.Features.Unlock = driver.IOS, gateway.DeviceLocked, true
+	ta.devices[0], ta.needs, ta.sel, ta.page = d, nil, d.Info.ID, pagePhones
+	ta.pin.saved[d.Info.ID] = true
+	saved := make(chan string, 1)
+	unlocked := make(chan string, 1)
+	ta.opt.PlaintextPIN = &PlaintextPINOptions{
+		Save:   func(id, pin string) error { saved <- id + ":" + pin; return nil },
+		Unlock: func(id string) error { unlocked <- id; return nil },
+	}
+	ta.page, ta.set.sec = pageSettings, secPhones
+	tt := mg.NewTester(ta.view, 1280, 820)
+	if err := tt.Click("Save as plaintext"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("0246")
+	tt.Frame()
+	if !hasText(tt, "Save to Keychain") {
+		t.Fatal("the form should distinguish the two save actions")
+	}
+	if err := tt.Click("Save as plaintext"); err != nil {
+		t.Fatal(err)
+	}
+	ta.waitFor(t, "the plaintext passcode to save", func() bool { return ta.pin.plaintext[d.Info.ID] })
+	if got := <-saved; got != d.Info.ID+":0246" || !ta.pin.saved[d.Info.ID] {
+		t.Fatal("saving plaintext should preserve the separate Keychain state")
+	}
+	ta.devices[0], ta.needs, ta.sel, ta.page = d, nil, d.Info.ID, pagePhones
+	tt.Frame()
+	label, _ := unlockWords()
+	if !hasText(tt, label) {
+		t.Fatal("the original unlock button should still be available")
+	}
+	if err := tt.Click("Unlock directly"); err != nil {
+		t.Fatal(err)
+	}
+	ta.waitFor(t, "direct unlock to finish", func() bool { return len(unlocked) != 0 })
+	if <-unlocked != d.Info.ID {
+		t.Fatal("direct unlock should target the selected phone")
+	}
+}

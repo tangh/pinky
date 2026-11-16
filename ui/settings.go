@@ -32,10 +32,11 @@ const (
 )
 
 type settingsState struct {
-	sec     settingsSection
-	adding  bool
-	newApp  string
-	confirm bool
+	lockShortcutDrafts map[string]string
+	sec                settingsSection
+	adding             bool
+	newApp             string
+	confirm            bool
 	// recDir is whether the chosen recordings folder is there, as last
 	// seen; picking is while its folder picker is open.
 	recDir  folderCheck
@@ -68,6 +69,7 @@ func (s Settings) clone() Settings {
 	s.BlockedApps = append([]BlockedApp(nil), s.BlockedApps...)
 	s.PilotModels = maps.Clone(s.PilotModels)
 	s.PilotURLs = maps.Clone(s.PilotURLs)
+	s.LockShortcuts = maps.Clone(s.LockShortcuts)
 	return s
 }
 
@@ -425,7 +427,7 @@ func (a *app) settingsPhones(c *mg.Context) {
 				})
 				// Unlocking from this computer: the phone's PIN. A saved one
 				// can be removed even with unlocking turned off.
-				if a.pin.saved[d.Info.ID] || (d.Features.Unlock && a.settings.UnlockFromComputer) {
+				if a.pin.saved[d.Info.ID] || a.pin.plaintext[d.Info.ID] || (d.Features.Unlock && a.settings.UnlockFromComputer) {
 					groupRow(c, mg.Column(c).Gap(sp2).Justify(mg.Center), false).Children(func() {
 						mg.Text(c, locales.SettingsUnlockFromComputer()).FontWeight(fwMedium)
 						a.pinForm(c, d, "settings")
@@ -437,6 +439,9 @@ func (a *app) settingsPhones(c *mg.Context) {
 				}
 				a.trafficRow(c, d, false)
 				a.connectionRows(c, d)
+				if a.opt.LockShortcutSettings && d.Info.Platform == driver.IOS && !d.Info.Virtual {
+					a.lockShortcutRow(c, d.Info.ID)
+				}
 				a.awayRow(c, d)
 				a.phoneWiFiRow(c, d)
 				a.phoneTasksRow(c, d)

@@ -32,7 +32,7 @@ const wakeFresh = 5 * time.Second
 func (g *Gateway) wake(ctx context.Context, d *device) {
 	g.mu.Lock()
 	dev := d.dev
-	fresh := time.Since(d.wokeAt) < wakeFresh
+	fresh := d.screenStandby || time.Since(d.wokeAt) < wakeFresh
 	g.mu.Unlock()
 	w, ok := dev.(driver.Waker)
 	if !ok || fresh {
@@ -92,29 +92,148 @@ func (g *Gateway) Unlock(deviceID string) error {
 	}
 	ctx, cancel := context.WithTimeout(g.ctx, unlockTimeout)
 	defer cancel()
-	// The phone's own screen shows the PIN pad: nothing of it is recorded,
-	// and no agent action runs meanwhile.
 	d.act.Lock()
-	g.mu.Lock()
-	g.inputLocked(d)
-	if l := d.lease; l == nil || l.bg == nil {
-		g.pauseVideoLocked(d)
+	defer d.act.Unlock()
+	return g.enterPIN(ctx, d, dev, u, pin, false)
+}
+
+// UnlockDirect enters the configured plaintext PIN from the local desktop.
+// This is a desktop action and is not exposed over MCP or the control socket.
+func (g *Gateway) UnlockDirect(deviceID string) error {
+	d, err := g.device(deviceID)
+	if err != nil {
+		return err
 	}
-	l := d.lease
+	if g.opt.UnattendedPIN == nil {
+		return ErrNoUnlock
+	}
+	d.act.Lock()
+	defer d.act.Unlock()
+	g.mu.Lock()
+	dev, eligible := d.dev, d.info.Platform == driver.IOS && !d.info.Virtual
 	g.mu.Unlock()
-	// Only a lock screen gets the PIN: a phone unlocked meanwhile would
-	// take it as typing in whatever app is in front.
-	if locked, known := g.lockedNow(ctx, dev); known && !locked {
-		d.act.Unlock()
-		g.log.Info("unlock from the computer: the phone is already unlocked", "device", d.id)
-		g.setLocked(d, false)
-		g.answerUnlockHandoffs(d)
+	if dev == nil {
+		return driver.ErrOffline
+	}
+	u, ok := dev.(driver.Unlocker)
+	if !eligible || !ok {
+		return ErrNoUnlock
+	}
+	pin, err := g.opt.UnattendedPIN(deviceID)
+	if err != nil {
+		return err
+	}
+	if pin == "" {
+		return ErrNoUnlock
+	}
+	ctx, cancel := context.WithTimeout(g.ctx, unlockTimeout)
+	defer cancel()
+	return g.enterPIN(ctx, d, dev, u, pin, true)
+}
+
+func (g *Gateway) eligibleForAutoUnlock(l *lease) bool {
+	if g.opt.UnattendedPIN == nil || !l.session.agent.LocalMCP {
+		return false
+	}
+	g.mu.Lock()
+	d := l.dev
+	_, supported := d.dev.(driver.Unlocker)
+	eligible := supported && d.info.Platform == driver.IOS && !d.info.Virtual
+	g.mu.Unlock()
+	scope := g.scopeOf(l.session).Mode
+	return eligible && scope != ScopeReadOnly && scope != ScopeWatchOnly && !g.policy.ReadOnly(d.id)
+}
+
+// unlockOnConnect runs after the local agent has acquired its task lease.
+func (g *Gateway) unlockOnConnect(ctx context.Context, l *lease) *Result {
+	if !g.eligibleForAutoUnlock(l) {
 		return nil
 	}
+	d := l.dev
+	d.act.Lock()
+	defer d.act.Unlock()
+	if g.gateCall(l, "", true, true) != nil {
+		return nil // The normal connection path reports the phone's current state.
+	}
+	ctx, stop := context.WithDeadline(ctx, budgetBefore(ctx, time.Now().Add(unlockTimeout), 0))
+	defer stop()
+	g.mu.Lock()
+	u, ok := d.dev.(driver.Unlocker)
+	dev := d.dev
+	if !ok || d.person || l.ended || ctx.Err() != nil {
+		g.mu.Unlock()
+		return nil
+	}
+	d.inflight = stop
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		d.inflight = nil
+		g.mu.Unlock()
+	}()
+	pin, err := g.opt.UnattendedPIN(d.id)
+	if err != nil {
+		return errResult(ErrInvalidArgument, "Automatic unlock configuration: %v", err)
+	}
+	if pin == "" || ctx.Err() != nil {
+		return nil
+	}
+	err = g.enterPIN(ctx, d, dev, u, pin, true)
+	if err != nil {
+		res := statusResult(StatusLocked, "Automatic unlock stopped: %v. Unlock the iPhone manually before continuing.", err)
+		res.autoUnlockAttempted = true
+		return res
+	}
+	return nil
+}
+
+// enterPIN runs with d.act held and pauses recording before showing the keypad.
+func (g *Gateway) enterPIN(ctx context.Context, d *device, dev driver.Device, u driver.Unlocker, pin string, unattended bool) error {
+	// Only a lock screen gets the PIN. Check again while holding d.act.
+	locked, known := g.lockedNow(ctx, dev)
+	if known && !locked {
+		g.setLocked(d, false)
+		if !unattended {
+			g.log.Info("unlock from the computer: the phone is already unlocked", "device", d.id)
+			g.answerUnlockHandoffs(d)
+		}
+		return nil
+	}
+	if unattended && !known {
+		return driver.ErrPINNotEntered
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	g.mu.Lock()
+	if unattended && d.unattendedUnlockFailed {
+		g.mu.Unlock()
+		return ErrWrongPIN
+	}
+	// Keep the passcode screen out of the task recording.
+	g.inputLocked(d)
+	l := d.lease
+	if unattended && l != nil {
+		l.after, l.afterAt = nil, time.Time{}
+	}
+	if l == nil || l.bg == nil {
+		g.pauseVideoLocked(d)
+	}
+	g.mu.Unlock()
 	start := time.Now()
-	err = u.Unlock(ctx, pin)
-	pin = ""
-	d.act.Unlock()
+	err := u.Unlock(ctx, pin)
+	if err != nil {
+		g.mu.Lock()
+		standby := d.screenStandby
+		g.mu.Unlock()
+		if stopper, ok := dev.(driver.DisplayStreamStopper); standby && ok {
+			stopCtx, cancel := context.WithTimeout(g.ctx, 5*time.Second)
+			if stopErr := stopper.StopDisplayStream(stopCtx); stopErr != nil {
+				g.log.Warn("stop display stream after failed unlock", "device", d.id, "err", stopErr)
+			}
+			cancel()
+		}
+	}
 	if err != nil {
 		// Drivers never put the PIN in their errors.
 		g.log.Info("unlock from the computer", "device", d.id, "ok", false, "err", err.Error())
@@ -123,6 +242,11 @@ func (g *Gateway) Unlock(deviceID string) error {
 	}
 	g.recordUnlock(l, start, err)
 	if err != nil {
+		if unattended && !errors.Is(err, driver.ErrPINNotEntered) {
+			g.mu.Lock()
+			d.unattendedUnlockFailed = true
+			g.mu.Unlock()
+		}
 		if errors.Is(err, driver.ErrLocked) {
 			// The PIN is wrong: an unlock window would only enter it again.
 			g.mu.Lock()
@@ -137,8 +261,14 @@ func (g *Gateway) Unlock(deviceID string) error {
 		}
 		return err
 	}
-	g.checkLock(ctx, d)
-	if _, ok := dev.(driver.LockReporter); !ok {
+	g.mu.Lock()
+	standby := d.screenStandby
+	g.mu.Unlock()
+	if standby {
+		g.setLocked(d, false)
+	} else if _, ok := dev.(driver.LockReporter); ok {
+		g.checkLock(ctx, d)
+	} else {
 		g.readLock(ctx, d, dev)
 	}
 	g.answerUnlockHandoffs(d)
