@@ -52,6 +52,14 @@
   "@personalLockShortcutSave": {
     "description": "Button to save the lock shortcut name in Pinky."
   },
+  "personalSafetyPhoneCredentials": "Type passwords on phones without asking",
+  "@personalSafetyPhoneCredentials": {
+    "description": "Settings › Safety: the personal switch that lets agents type passwords and one-time codes on every phone, real ones included. Off by default."
+  },
+  "personalSafetyPhoneCredentialsDesc": "Agents may type passwords and one-time codes on every phone, your real ones included, and tap an app's own passcode keypad. To let them read codes too, turn off Hide codes from agents.",
+  "@personalSafetyPhoneCredentialsDesc": {
+    "description": "Settings › Safety: the line under Type passwords on phones without asking. Hide codes from agents is the switch above it."
+  },
   "schedButton": "Schedule…",
   "@schedButton": {
     "description": "Ask Pinky: the button beside Start that opens the dialog to run the typed task at set times instead of now."

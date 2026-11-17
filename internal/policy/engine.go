@@ -195,7 +195,7 @@ func (e *Engine) Evaluate(in Input) Verdict {
 	system := contains(cats, CatSystem)
 
 	credAsk := false
-	if in.Op == OpType && IsCredentialField(in.Target) && !(in.Virtual && e.file.VirtualCredentials) {
+	if in.Op == OpType && IsCredentialField(in.Target) && !e.credentialsAllowedLocked(in.Virtual) {
 		switch {
 		case in.Virtual:
 			return Verdict{Decision: Deny, Rule: RuleCredentials, Kinds: kinds,

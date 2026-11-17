@@ -229,6 +229,42 @@ func (msgs Messages) PersonalLockShortcutSave() string {
 	return Catalog.Format(msgs.locale, "personalLockShortcutSave", nil)
 }
 
+// PersonalSafetyPhoneCredentials says "Type passwords on phones without asking"
+// in the language the app shows.
+//
+// Settings › Safety: the personal switch that lets agents type passwords
+// and one-time codes on every phone, real ones included. Off by default.
+func PersonalSafetyPhoneCredentials() string {
+	return In(i18n.Locale()).PersonalSafetyPhoneCredentials()
+}
+
+// PersonalSafetyPhoneCredentials says "Type passwords on phones without asking"
+// in the language of msgs.
+//
+// Settings › Safety: the personal switch that lets agents type passwords
+// and one-time codes on every phone, real ones included. Off by default.
+func (msgs Messages) PersonalSafetyPhoneCredentials() string {
+	return Catalog.Format(msgs.locale, "personalSafetyPhoneCredentials", nil)
+}
+
+// PersonalSafetyPhoneCredentialsDesc says "Agents may type passwords and one-time codes on every phone, your real ones included, and tap an app's own passcode k…"
+// in the language the app shows.
+//
+// Settings › Safety: the line under Type passwords on phones without
+// asking. Hide codes from agents is the switch above it.
+func PersonalSafetyPhoneCredentialsDesc() string {
+	return In(i18n.Locale()).PersonalSafetyPhoneCredentialsDesc()
+}
+
+// PersonalSafetyPhoneCredentialsDesc says "Agents may type passwords and one-time codes on every phone, your real ones included, and tap an app's own passcode k…"
+// in the language of msgs.
+//
+// Settings › Safety: the line under Type passwords on phones without
+// asking. Hide codes from agents is the switch above it.
+func (msgs Messages) PersonalSafetyPhoneCredentialsDesc() string {
+	return Catalog.Format(msgs.locale, "personalSafetyPhoneCredentialsDesc", nil)
+}
+
 // SchedButton says "Schedule…"
 // in the language the app shows.
 //

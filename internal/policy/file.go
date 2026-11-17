@@ -39,6 +39,9 @@ type File struct {
 	// AlwaysAllow holds the person's "Always allow" answers to approvals
 	// (see Exemption), oldest first.
 	AlwaysAllow []Exemption `yaml:"always_allow,omitempty"`
+	// PersonalCredentials lifts the credentials rule on every phone, real
+	// ones included, asking nobody (personal_credentials.go). Default false.
+	PersonalCredentials bool `yaml:"personal_credentials,omitempty"`
 }
 
 // DefaultFile returns the bundled default rules.

@@ -13,6 +13,8 @@
   "personalLockShortcutDescription": "この iPhone で画面をロックするだけのショートカットの名前を入力してください。保存すると「スマホをロック」が使えるようになります。",
   "personalLockShortcutPlaceholder": "ショートカット名",
   "personalLockShortcutSave": "ショートカットを保存",
+  "personalSafetyPhoneCredentials": "スマホでのパスワード入力を確認なしで許可",
+  "personalSafetyPhoneCredentialsDesc": "実機を含むすべてのスマホで、エージェントがパスワードとワンタイムコードを入力し、アプリ独自のパスコードキーパッドをタップできます。コードも読めるようにするには、「エージェントからコードを隠す」もオフにします。",
   "activityAnsweredIn": "回答にかかった時間 {duration}",
   "activityApprovals": "{count, plural, other {# 件の承認}}",
   "activityChooseTask": "タスクを選ぶと、操作内容を確認できます。",

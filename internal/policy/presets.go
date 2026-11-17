@@ -210,11 +210,12 @@ func (e *Engine) SetPhoneCredentials(on bool) error {
 // outright for a phone: a virtual one, while VirtualCredentials is on. On
 // a phone it never is: PhoneCredentials makes typing into a field it can
 // name ask (Evaluate), and an app's hidden passcode keypad or a password
-// field beside an unknown focus stay refused.
+// field beside an unknown focus stay refused. The personal switch lifts it
+// on every phone (credentialsAllowedLocked).
 func (e *Engine) CredentialTypingAllowed(virtual bool) bool {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	return virtual && e.file.VirtualCredentials
+	return e.credentialsAllowedLocked(virtual)
 }
 
 // rulesHeader starts a saved rules file.

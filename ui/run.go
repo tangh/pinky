@@ -227,6 +227,10 @@ type Settings struct {
 	// browser, through the web mirror and Tailscale, each answer confirmed
 	// with the phone's passkey (internal/webapproval). Off by default.
 	WebApprovals bool
+	// PersonalCredentials lets agents type passwords and one-time codes on
+	// every phone, real ones included, without asking
+	// (policy.File.PersonalCredentials). Personal.
+	PersonalCredentials bool
 	// UsageStats shares anonymous usage statistics and crash reports
 	// (docs/TELEMETRY.md).
 	UsageStats bool

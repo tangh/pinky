@@ -13,6 +13,8 @@
   "personalLockShortcutDescription": "输入这台 iPhone 上只执行锁屏的快捷指令名称。保存后，投屏下方会出现「锁定手机」。",
   "personalLockShortcutPlaceholder": "快捷指令名称",
   "personalLockShortcutSave": "保存快捷指令",
+  "personalSafetyPhoneCredentials": "在手机上输入密码时不再询问",
+  "personalSafetyPhoneCredentialsDesc": "智能体可以在所有手机上输入密码和一次性验证码，包括你的真机，也可以点 App 自己的密码键盘。要让它也能读到验证码，再关掉「对智能体隐藏验证码」。",
   "activityAnsweredIn": "回答用时 {duration}",
   "activityApprovals": "{count, plural, other {# 次审批}}",
   "activityChooseTask": "选择一个任务来查看步骤。",
